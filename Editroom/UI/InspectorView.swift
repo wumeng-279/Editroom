@@ -4053,6 +4053,9 @@ private struct RotationRow: View {
     let rotation: Double
     let onEditing: (Bool) -> Void
     let onChange: (Double) -> Void
+    @State private var text = ""
+    @State private var cancelled = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 14) {
@@ -4062,15 +4065,101 @@ private struct RotationRow: View {
                 Text("Rotation")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Theme.text)
-                Text("\(Int(rotation.rounded()))°")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.textFaint)
+                // The dial's twin: type an angle, or step it with the arrows (on screen or on the
+                // keyboard, ten degrees at a time, a hundred with Shift).
+                HStack(spacing: 4) {
+                    TextField("", text: $text)
+                        .textFieldStyle(.plain)
+                        .multilineTextAlignment(.trailing)
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.text)
+                        .focused($focused)
+                        .onSubmit { focused = false }
+                        .onExitCommand {
+                            cancelled = true
+                            focused = false
+                        }
+                        .onChange(of: focused) { _, isFocused in
+                            if isFocused {
+                                cancelled = false
+                            } else {
+                                if !cancelled { commit() }
+                                text = show(rotation)
+                            }
+                        }
+                        .onChange(of: rotation) { _, v in
+                            if !focused { text = show(v) }
+                        }
+                        .onAppear { text = show(rotation) }
+                        .arrowSteps(focused) { up, big in nudge(up: up, big: big) }
+                        .frame(width: 52)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.field))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.text.opacity(focused ? 0.85 : 0)))
+                    VStack(spacing: 1) {
+                        Button { step(10) } label: {
+                            Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.textDim)
+                        .help(Text("Turn up 10°"))
+                        Button { step(-10) } label: {
+                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.textDim)
+                        .help(Text("Turn down 10°"))
+                    }
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
         .help(Text("Drag to turn the clip; the handle snaps to the balls at ±90° and 180°"))
+    }
+
+    /// Ten degrees per press, wrapping like the dial (180 + 10 is -170).
+    private func step(_ d: Double) {
+        let n = ClipTransform.normalizedRotation(rotation + d)
+        onEditing(true)
+        onChange(n)
+        onEditing(false)
+        text = show(n)
+        cancelled = false
+    }
+
+    /// ↑/↓ while the field is focused; Shift makes it a hundred.
+    private func nudge(up: Bool, big: Bool) {
+        let shown = Double(text.replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "−", with: "-")
+            .filter { "0123456789.-".contains($0) }) ?? rotation
+        let n = ClipTransform.normalizedRotation(shown + (up ? 10.0 : -10.0) * (big ? 10 : 1))
+        onEditing(true)
+        onChange(n)
+        onEditing(false)
+        text = show(n)
+        cancelled = false
+    }
+
+    /// What was typed, or the current angle when the field loses focus without a number.
+    private func commit() {
+        let cleaned = text.replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "−", with: "-")
+            .filter { "0123456789.-".contains($0) }
+        guard let v = Double(cleaned) else { return }
+        let n = ClipTransform.normalizedRotation(v)
+        onEditing(true)
+        onChange(n)
+        onEditing(false)
+        text = show(n)
+        cancelled = false
+    }
+
+    private func show(_ v: Double) -> String {
+        let n = Int(v.rounded())
+        return (n > 0 ? "+" : "") + "\(n)°"
     }
 }
 

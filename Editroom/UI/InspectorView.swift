@@ -1036,6 +1036,9 @@ struct InspectorView: View {
                 .id("\(c.id)-y")
                 .transition(.opacity)
             }
+            RotationRow(rotation: tf.rotation, onEditing: done) { deg in
+                live { t in t.rotation = deg }
+            }
         }
     }
 
@@ -4039,5 +4042,98 @@ private struct CaptionTextField: View {
         } else {
             model.commitLive()
         }
+    }
+}
+
+// MARK: - Rotation
+
+/// The Transform section's rotation row: the dial plus its readout. One undo step per drag (live while
+/// dragging, committed on release, like the other Transform rows).
+private struct RotationRow: View {
+    let rotation: Double
+    let onEditing: (Bool) -> Void
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            RotationDial(rotation: rotation, onEditing: onEditing, onChange: onChange)
+                .frame(width: RotationDial.side, height: RotationDial.side)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Rotation")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                Text("\(Int(rotation.rounded()))°")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.textFaint)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .help(Text("Drag to turn the clip; the handle snaps to the balls at ±90° and 180°"))
+    }
+}
+
+/// A dial with balls on the square angles. Dragging turns the clip to any angle; while the handle is
+/// within a few degrees of a ball, that ball takes it over (magnetic snap).
+private struct RotationDial: View {
+    static let side: CGFloat = 104
+    static let snapWindow = 6.0
+
+    let rotation: Double
+    let onEditing: (Bool) -> Void
+    let onChange: (Double) -> Void
+    @State private var dragging = false
+
+    private let nodes = ClipTransform.snapNodes
+
+    private var snapped: Double? {
+        guard let near = nodes.min(by: { abs($0 - rotation) < abs($1 - rotation) }) else { return nil }
+        return abs(near - rotation) <= Self.snapWindow ? near : nil
+    }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let r = min(size.width, size.height) / 2 - 10
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                       with: .color(Theme.textFaint.opacity(0.5)), lineWidth: 1)
+            for n in nodes {
+                let p = Self.point(n, centre: c, radius: r)
+                let hot = snapped == n
+                let d: CGFloat = hot ? 9 : 6
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)),
+                         with: .color(hot ? Theme.text : Theme.textDim.opacity(0.9)))
+            }
+            let hp = Self.point(rotation, centre: c, radius: r)
+            var spoke = Path()
+            spoke.move(to: c)
+            spoke.addLine(to: hp)
+            ctx.stroke(spoke, with: .color(Theme.textDim.opacity(0.7)), lineWidth: 1.5)
+            ctx.fill(Path(ellipseIn: CGRect(x: hp.x - 6, y: hp.y - 6, width: 12, height: 12)),
+                     with: .color(Theme.text))
+        }
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if !dragging { dragging = true; onEditing(true) }
+                onChange(Self.snappedDegrees(v.location, nodes: nodes))
+            }
+            .onEnded { _ in dragging = false; onEditing(false) })
+    }
+
+    /// The angle a point on the dial reads as: 0° straight up, clockwise positive, in -180...180.
+    static func point(_ deg: Double, centre: CGPoint, radius: CGFloat) -> CGPoint {
+        let a = deg * .pi / 180
+        return CGPoint(x: centre.x + radius * sin(a), y: centre.y - radius * cos(a))
+    }
+
+    /// A drag location to its angle, snapped to a ball when one is within the window.
+    static func snappedDegrees(_ p: CGPoint, nodes: [Double]) -> Double {
+        let c = CGPoint(x: side / 2, y: side / 2)
+        var deg = atan2(p.x - c.x, -(p.y - c.y)) * 180 / .pi
+        if deg <= -180 { deg += 360 }
+        if let near = nodes.min(by: { abs($0 - deg) < abs($1 - deg) }), abs(near - deg) <= snapWindow { return near }
+        return deg
     }
 }

@@ -1031,6 +1031,7 @@ enum MCPTools {
                 if ym.mode != .zoomIn { yd["out"] = [round3(ym.p3), round3(ym.p4)] }
                 t["y_move"] = yd
             }
+            if abs(tf.rotation) > 1e-6 { t["rotation"] = round3(tf.rotation) }
             d["transform"] = t
         }
         // Added effects (an "on": false one is kept but not drawn).
@@ -1223,10 +1224,11 @@ extension MCPTools {
                   "voice_isolation": ["type": "object", "description": "remove (true takes it off), on (boolean), amount (0...100: how much of everything but the voice is taken out; default 100)."],
                   "equalizer": ["type": "object", "description": "remove (true takes it off), on (boolean), preset (clearer_voice, background_music, fuller, crisper, phone_call, flat; applied first), bass, mid, treble (dB, -12...12), low_cut (boolean)."]],
                  required: ["clip_id"]),
-            tool("set_transform", "Position, scale and zoom", "Moves and scales a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
+            tool("set_transform", "Position, scale, zoom and rotation", "Moves, scales and turns a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
                  ["clip_id": str("A clip's id."), "scale": num("1 fits the frame; 2 is twice as big (0.05...10). With zoom, how far in it goes (default 2)."),
                   "x": num("Offset of its centre across, as a fraction of the frame's width (0 is centred, 0.5 is the right edge)."),
                   "y": num("Offset down, as a fraction of the frame's height (0 is centred, positive is lower)."),
+                  "rotation": num("Turn of the picture in degrees, clockwise on screen (-180...180): 90 lays a landscape clip on its side, 180 turns it upside down."),
                   "focus_x": num("Instead of x: the point to frame, across the picture (0 left edge, 0.5 centre, 1 right edge). Scaled up, the picture is placed so that point is centred, as near as its edges allow."),
                   "focus_y": num("Instead of y: the point to frame, down the picture (0 top, 0.5 centre, 1 bottom)."),
                   "zoom": ["type": "string", "enum": ["in", "in_out", "out", "off"], "description": "Animate: in (zoom_from/full frame to this framing), in_out (in, hold, back out at the end), out (from this framing back to zoom_from/full frame), or off (stay at this framing)."],
@@ -1613,6 +1615,7 @@ extension MCPTools {
             if let s = double(args["scale"]) { tf.scale = s.clamped(to: ClipTransform.scaleRange) }
             if let x = double(args["x"]) { tf.x = x.clamped(to: -5...5) }
             if let y = double(args["y"]) { tf.y = y.clamped(to: -5...5) }
+            if let r = double(args["rotation"]) { tf.rotation = ClipTransform.normalizedRotation(r) }
             // Zoom: from the full frame to this framing over the clip (as the Scale field's zoom button).
             if let z = args["zoom"] as? String {
                 switch z {

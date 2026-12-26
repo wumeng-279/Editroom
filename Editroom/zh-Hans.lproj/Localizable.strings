@@ -527,3 +527,5 @@
 "−14 LUFS · web, YouTube" = "−14 LUFS · 网络、YouTube";
 "−16 LUFS · podcasts" = "−16 LUFS · 播客";
 "−23 LUFS · broadcast" = "−23 LUFS · 广播电视";
+"Rotation" = "旋转";
+"Drag to turn the clip; the handle snaps to the balls at ±90° and 180°" = "拖动旋转片段；手柄靠近 ±90° 和 180° 的圆球时自动吸附";

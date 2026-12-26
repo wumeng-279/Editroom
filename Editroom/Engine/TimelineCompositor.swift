@@ -397,7 +397,9 @@ class TimelineCompositor: NSObject, AVVideoCompositing {
             if let tf = layer.transform?.at(t - layer.fadeStart) {
                 // Scale about the frame's centre, then offset (Core Image's y runs up).
                 let cx = size.width / 2, cy = size.height / 2
+                // Clockwise on screen is a negative angle in Core Image's y-up space.
                 let m = CGAffineTransform(translationX: -cx, y: -cy)
+                    .concatenating(CGAffineTransform(rotationAngle: -tf.rotation * .pi / 180))
                     .concatenating(CGAffineTransform(scaleX: tf.scale, y: tf.scale))
                     .concatenating(CGAffineTransform(translationX: cx + tf.x * size.width, y: cy - tf.y * size.height))
                 image = image.transformed(by: m)

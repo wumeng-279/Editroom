@@ -524,9 +524,37 @@ struct ClipTransform: Codable, Hashable {
     var xMove: AxisMove?
     /// Moving down Y over the clip (the keyframe button on Y).
     var yMove: AxisMove?
+    /// Rotation in degrees, clockwise as seen on screen (0 is upright). The Transform dial snaps the
+    /// handle to the balls at ±90 and 180 when it comes near them.
+    var rotation: Double = 0
 
     var isIdentity: Bool { self == ClipTransform() }
     static let scaleRange = 0.05...10.0
+    /// The angles the dial's balls sit on; the handle snaps to one within a few degrees of it.
+    static let snapNodes: [Double] = [-90, 0, 90, 180]
+    /// Wraps any angle into -180...180.
+    static func normalizedRotation(_ degrees: Double) -> Double {
+        var d = degrees.truncatingRemainder(dividingBy: 360)
+        if d > 180 { d -= 360 } else if d <= -180 { d += 360 }
+        return d
+    }
+
+    private enum CodingKeys: String, CodingKey { case scale, x, y, zoom, xMove, yMove, rotation }
+}
+
+extension ClipTransform {
+    /// Projects saved before rotation existed don't carry the key; every field decodes leniently.
+    /// Lives in an extension so the memberwise init stays synthesized for callers.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1.0
+        x = try c.decodeIfPresent(Double.self, forKey: .x) ?? 0
+        y = try c.decodeIfPresent(Double.self, forKey: .y) ?? 0
+        zoom = try c.decodeIfPresent(ZoomMove.self, forKey: .zoom)
+        xMove = try c.decodeIfPresent(AxisMove.self, forKey: .xMove)
+        yMove = try c.decodeIfPresent(AxisMove.self, forKey: .yMove)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
+    }
 }
 
 enum MediaKind: String, Codable { case video, audio, image }

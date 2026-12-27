@@ -394,6 +394,13 @@ enum MCPHandler {
     /// without it, so an AI app starting or idling never opens Editroom.
     nonisolated static func opensEditroom(_ method: String) -> Bool { method == "tools/call" }
 
+    /// Tools that change the timeline. Magic's thinking show tracks these; without an open draft
+    /// they're refused (plan/act discipline: the main timeline only changes through commit_draft).
+    static let timelineEdits: Set<String> = ["add_clip", "add_title", "move_clip", "trim_clip", "split_clip", "delete_clips", "remove_range", "insert_gap", "set_speed", "set_speed_ramp", "set_captions",
+                                             "set_grade", "set_audio", "set_transition", "set_sequence", "add_track", "history", "download_media",
+                                             "set_marker", "delete_markers", "set_in_out", "set_transform", "set_title_style", "freeze_frame",
+                                             "reverse_clip", "detach_audio", "duplicate_clip", "set_track", "add_solid", "set_solid_color"]
+
     static func handle(_ req: [String: Any], client: MCPServer.Client?, draft token: String? = nil) async -> [String: Any] {
         if let reply = handshake(req) { return reply }
         let id = req["id"]
@@ -425,6 +432,12 @@ enum MCPHandler {
                     return ok(MCPTools.failure(place.refusal(of: name, front: model.title)))
                 }
             }
+            // Plan/act discipline: a timeline edit without a draft would go straight to the main
+            // timeline — refused. The main timeline only ever changes through commit_draft, after
+            // the person approved the plan. (history stays allowed: it's the safety valve after a commit.)
+            if draft == nil, Self.timelineEdits.contains(name), name != "history" {
+                return ok(MCPTools.failure("That edit would go straight to the main timeline. Call open_draft first, then carry ?draft=<token> on every request: edits go to the draft and get_frame shows its picture. Only commit_draft — after the person approves — puts them on the timeline."))
+            }
             // A Magic run's tool calls drive its thinking show.
             if let draft, let show = MagicThinking.current {
                 switch name {
@@ -439,11 +452,7 @@ enum MCPHandler {
                 ? MagicState.shared.begin(activity: describe(name, args, in: model.project)) : nil
             defer {
                 if let activity { MagicState.shared.finish(activity: activity) }
-                let edits: Set<String> = ["add_clip", "add_title", "move_clip", "trim_clip", "split_clip", "delete_clips", "remove_range", "insert_gap", "set_speed", "set_speed_ramp", "set_captions",
-                                          "set_grade", "set_audio", "set_transition", "set_sequence", "add_track", "history", "download_media",
-                                          "set_marker", "delete_markers", "set_in_out", "set_transform", "set_title_style", "freeze_frame",
-                                          "reverse_clip", "detach_audio", "duplicate_clip", "set_track", "add_solid", "set_solid_color"]
-                if let draft, edits.contains(name) { MagicThinking.current?.plan(draft.project) }
+                if let draft, Self.timelineEdits.contains(name) { MagicThinking.current?.plan(draft.project) }
             }
             do {
                 var content = try await MCPTools.call(name, args, model: model, client: client, draft: draft)

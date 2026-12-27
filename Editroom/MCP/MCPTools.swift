@@ -152,6 +152,9 @@ enum MCPTools {
             tool("save_project", "Save project", "Saves the project to its file. With a path, saves it there and carries on in that file, as Save As does; a project that's never been saved needs one.",
                  ["path": str("Where to save it, like ~/Movies/My Film.room (default: the file it's in). The folder has to exist."),
                   "overwrite": ["type": "boolean", "description": "Replace another project already at that path. Only if the person asked for it (default false)."]]),
+            tool("open_draft", "Open draft", "Opens a hidden draft of the project — the safe place to plan and trial-edit. Call this before editing anything: every following request must carry ?draft=<token> on the MCP URL, and edits then go to the draft while the main timeline stays untouched. get_frame shows the draft's picture. When the person approves the plan, commit_draft puts it on the timeline in one undoable step; discard_draft throws it away."),
+            tool("commit_draft", "Commit draft", "Puts everything the draft changed onto the main timeline as one undoable step (one Undo brings it all back). Call only after the person approved the plan and the trial edits. Closes the draft: its token is dead, so drop ?draft= from your URL afterwards. history with action undo brings the commit back if needed."),
+            tool("discard_draft", "Discard draft", "Throws the draft away; the main timeline is untouched. Use it to start the plan over, or when the person rejected it. The token is dead afterwards."),
         ] + moreDefinitions
     }
 
@@ -1919,6 +1922,27 @@ extension MCPTools {
             guard let color = try colorArg(args["color"]) else { throw MCPToolError("color is needed, like #000000.") }
             try await perform([.change(c.id, "Color") { q in if let i = q.index(of: c.id) { q.clips[i].color = color } }], model, who, draft)
             return json(clipsJSON([c.id], now()))
+
+        case "open_draft":
+            guard draft == nil else { throw MCPToolError("This request already works on a draft; commit or discard it before opening another.") }
+            let d = MCPDraft.open(model.project, model: model)
+            d.playhead = model.playhead
+            return text("Draft open. Token: \(d.token)\nAdd ?draft=\(d.token) to the MCP URL on every following request: edits go to the draft, the main timeline stays untouched, and get_frame shows the draft's picture. When the person approves the plan, call commit_draft (with ?draft=\(d.token)) to put it on the timeline in one undoable step — or discard_draft to throw it away.")
+
+        case "commit_draft":
+            guard let draft else { throw MCPToolError("No draft on this request. Add ?draft=<token> to the URL — open_draft gives you one.") }
+            let edits = draft.edits
+            guard !edits.isEmpty else { throw MCPToolError("The draft made no edits; there's nothing to commit.") }
+            let clips = draft.project.clips.count
+            model.mutate { p in for e in edits { e.apply(&p, 1) } }
+            reveal(edits, model)
+            draft.close()
+            return text("Committed \(edits.count) edits onto the main timeline as one undoable step; \(clips) clips now. The draft is closed and its token is dead — drop ?draft= from your URL. To bring it back: history with action undo.")
+
+        case "discard_draft":
+            guard let draft else { throw MCPToolError("No draft on this request. Add ?draft=<token> to the URL — open_draft gives you one.") }
+            draft.close()
+            return text("Draft discarded; the main timeline is untouched. Its token is dead.")
 
         default:
             return nil
